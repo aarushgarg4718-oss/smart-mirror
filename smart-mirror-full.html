@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Timetable Manager • Smart Mirror</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;background:#000;color:#eee;overflow:hidden}
+body{font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,input{font:inherit}
+#app{width:100%;height:100%;position:relative;background:
+radial-gradient(circle at 50% 48%,rgba(120,220,255,.045),transparent 32%),#000}
+.top{position:absolute;top:4vh;left:5vw;right:5vw;display:flex;justify-content:space-between}
+.clock{font-size:clamp(42px,7vw,105px);font-weight:200;letter-spacing:-.06em;line-height:.9}
+.date{margin-top:12px;color:#666;font-size:clamp(11px,1.2vw,17px);letter-spacing:.25em;text-transform:uppercase}
+.status{text-align:right;color:#555;font-size:11px;letter-spacing:.22em;text-transform:uppercase}
+#spotifyStatus{margin-top:9px}
+.center{position:absolute;left:50%;top:51%;transform:translate(-50%,-50%);width:85vw;text-align:center}
+.label{color:#4e4e4e;font-size:11px;letter-spacing:.3em;text-transform:uppercase}
+.subject{font-size:clamp(44px,7vw,100px);font-weight:200;letter-spacing:-.055em;margin:14px 0 8px}
+.nexttime{color:#999;letter-spacing:.12em}
+.schedule{position:absolute;left:5vw;bottom:4vh;width:min(650px,58vw)}
+.title{color:#4d4d4d;font-size:10px;letter-spacing:.3em;text-transform:uppercase;margin-bottom:13px}
+.row{display:grid;grid-template-columns:100px 1fr;gap:18px;padding:10px 0;border-top:1px solid rgba(255,255,255,.09)}
+.time{color:#555}.sub{color:#ccc}
+.voice{position:absolute;right:5vw;bottom:4vh;display:flex;align-items:center;gap:10px;color:#555;font-size:10px;letter-spacing:.2em}
+.orb{width:13px;height:13px;border:1px solid #555;border-radius:50%;transition:.3s}
+body.listening .orb{border-color:#9beaff;box-shadow:0 0 25px rgba(155,234,255,.35);animation:pulse 1.1s infinite}
+@keyframes pulse{50%{transform:scale(1.45)}}
+.music{position:absolute;right:5vw;top:18vh;width:min(280px,27vw);text-align:center;opacity:0;transform:translateY(12px);transition:.7s}
+.music.visible{opacity:1;transform:none}
+.disc{width:min(230px,22vw);aspect-ratio:1;margin:auto;border-radius:50%;position:relative;overflow:hidden;background:#050505;border:1px solid #222;box-shadow:0 0 55px rgba(255,255,255,.05);animation:spin 14s linear infinite}
+.disc img{width:100%;height:100%;object-fit:cover;border-radius:50%;opacity:.76}
+.disc:before{content:"";position:absolute;inset:0;border-radius:50%;z-index:2;background:radial-gradient(circle at 50% 50%,#000 0 6%,transparent 6.5%),linear-gradient(120deg,transparent 37%,rgba(255,255,255,.16) 50%,transparent 63%)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.track{margin-top:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.artist{margin-top:5px;color:#666;font-size:12px}
+#toast{position:absolute;left:50%;bottom:12vh;transform:translate(-50%,10px);opacity:0;color:#aaa;font-size:12px;letter-spacing:.08em;transition:.3s}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.panel{position:absolute;z-index:10;left:50%;top:50%;transform:translate(-50%,-50%) scale(.97);width:min(650px,88vw);padding:30px;background:rgba(8,8,8,.95);border:1px solid #222;box-shadow:0 30px 100px #000;opacity:0;pointer-events:none;transition:.3s}
+.panel.show{opacity:1;pointer-events:auto;transform:translate(-50%,-50%)}
+.panel h2{font-weight:300;margin:0 0 8px}.panel p{color:#777;font-size:13px;line-height:1.6}
+.panel input{width:100%;padding:13px;margin:6px 0;background:#050505;color:white;border:1px solid #222;outline:none}
+.panel button{padding:11px 15px;margin:8px 6px 0 0;background:#111;color:#ddd;border:1px solid #292929}
+.hint{position:absolute;left:50%;top:58%;transform:translateX(-50%);color:#333;font-size:11px;letter-spacing:.12em;white-space:nowrap}
+@media(max-width:800px){
+ .schedule{width:70vw}.music{top:auto;bottom:13vh;width:150px}.disc{width:125px}.center{top:43%}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <div><div id="clock" class="clock">00:00</div><div id="date" class="date"></div></div>
+    <div class="status">TIMETABLE MANAGER<div id="spotifyStatus">SPOTIFY NOT CONNECTED</div></div>
+  </div>
+
+  <main class="center">
+    <div class="label">NEXT</div>
+    <div id="nextSubject" class="subject">Nothing scheduled</div>
+    <div id="nextTime" class="nexttime">Say “Hey Timetable Manager”</div>
+  </main>
+
+  <section class="schedule">
+    <div class="title">Today's timetable</div>
+    <div id="rows"></div>
+  </section>
+
+  <div class="voice"><span id="voiceText">READY</span><span class="orb"></span></div>
+  <div class="hint" id="setupHint">Double-click anywhere for fullscreen</div>
+
+  <section id="music" class="music">
+    <div class="disc"><img id="albumArt" alt=""></div>
+    <div id="track" class="track"></div>
+    <div id="artist" class="artist"></div>
+  </section>
+
+  <div id="toast"></div>
+
+  <section id="spotifyPanel" class="panel">
+    <h2>Connect Spotify</h2>
+    <p>
+      Create a Spotify developer app, enter its Client ID below, and use the exact
+      redirect URI where this page is being served. The mirror uses PKCE, so no
+      Spotify client secret is placed in this HTML file.
+    </p>
+    <input id="clientId" placeholder="Spotify Client ID">
+    <input id="redirectUri" placeholder="Redirect URI, e.g. http://127.0.0.1:8080/">
+    <button id="connectBtn">Connect Spotify</button>
+    <button id="closeBtn">Close</button>
+  </section>
+</div>
+
+<script>
+/* =========================
+   TIMETABLE
+========================= */
+const KEY="smartMirrorTimetableV2";
+let timetable=JSON.parse(localStorage.getItem(KEY)||"null")||[
+ {day:1,time:"17:00",subject:"Physics"},
+ {day:2,time:"18:00",subject:"Chemistry"},
+ {day:3,time:"19:00",subject:"Mathematics"}
+];
+const dayNames=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+
+function save(){localStorage.setItem(KEY,JSON.stringify(timetable))}
+function fmt(t){
+ const [h,m]=t.split(":").map(Number), d=new Date();
+ d.setHours(h,m);
+ return d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+}
+function render(){
+ const now=new Date(), day=now.getDay();
+ const rows=timetable.filter(x=>x.day===day).sort((a,b)=>a.time.localeCompare(b.time));
+ document.getElementById("rows").innerHTML=rows.length?rows.map(x=>`
+ <div class="row"><div class="time">${fmt(x.time)}</div><div class="sub">${esc(x.subject)}</div></div>`).join("")
+ :`<div style="color:#444;padding:10px 0">No classes today.</div>`;
+ const mins=now.getHours()*60+now.getMinutes();
+ const next=rows.find(x=>{const [h,m]=x.time.split(":").map(Number);return h*60+m>=mins});
+ document.getElementById("nextSubject").textContent=next?next.subject:"Nothing scheduled";
+ document.getElementById("nextTime").textContent=next?fmt(next.time):"Enjoy your time";
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function tick(){
+ const d=new Date();
+ document.getElementById("clock").textContent=d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",hour12:false});
+ document.getElementById("date").textContent=d.toLocaleDateString([],{weekday:"long",day:"2-digit",month:"long",year:"numeric"}).toUpperCase();
+ render();
+}
+setInterval(tick,1000);tick();
+
+/* =========================
+   VOICE
+   NOTE: Browser speech recognition
+   is not a true Alexa wake-word engine.
+========================= */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null, armed=false, starting=false;
+
+if(SR){
+ rec=new SR();
+ rec.lang="en-IN";
+ rec.continuous=true;
+ rec.interimResults=false;
+ rec.onstart=()=>{starting=false;document.body.classList.add("listening");document.getElementById("voiceText").textContent=armed?"COMMAND":"READY"};
+ rec.onend=()=>{
+   starting=false;
+   document.body.classList.remove("listening");
+   document.getElementById("voiceText").textContent="READY";
+   // Restart only if the page is still visible. If permission was denied,
+   // do not create a loop of permission prompts.
+   if(document.visibilityState==="visible") setTimeout(startVoice,1200);
+ };
+ rec.onerror=e=>{
+   starting=false;
+   document.body.classList.remove("listening");
+   if(e.error==="not-allowed"||e.error==="service-not-allowed"){
+     document.getElementById("voiceText").textContent="MIC PERMISSION NEEDED";
+     toast("Allow microphone access in browser settings, then reload");
+   }
+ };
+ rec.onresult=e=>{
+   const text=e.results[e.results.length-1][0].transcript.trim().toLowerCase();
+   handleVoice(text);
+ };
+ startVoice();
+}else{
+ document.getElementById("voiceText").textContent="VOICE UNSUPPORTED";
+}
+
+function startVoice(){
+ if(!rec||starting||document.visibilityState!=="visible")return;
+ starting=true;
+ try{rec.start()}catch(e){starting=false}
+}
+function say(text){
+ if(!("speechSynthesis" in window))return;
+ speechSynthesis.cancel();
+ const u=new SpeechSynthesisUtterance(text);u.rate=.96;u.pitch=.95;speechSynthesis.speak(u);
+}
+function toast(s){
+ const t=document.getElementById("toast");t.textContent=s;t.classList.add("show");
+ setTimeout(()=>t.classList.remove("show"),3000);
+}
+function handleVoice(text){
+ const wakes=["hey timetable manager","hey timetable manager","timetable manager"];
+ const wake=wakes.find(x=>text.includes(x));
+ if(!armed&&wake){
+   armed=true;document.getElementById("voiceText").textContent="COMMAND";
+   say("Yes?");toast("Listening");
+   return;
+ }
+ if(!armed)return;
+ armed=false;document.getElementById("voiceText").textContent="PROCESSING";
+ const command=text.replace(wake||"","").trim();
+ processCommand(command);
+}
+function processCommand(t){
+ const days={sunday:0,monday:1,tuesday:2,wednesday:3,thursday:4,friday:5,saturday:6};
+ let day=null;for(const d in days)if(t.includes(d)){day=days[d];break}
+ if(day===null)day=new Date().getDay();
+
+ if(t.includes("fullscreen")){fullscreen();say("Fullscreen enabled.");return}
+ if(t.includes("what's next")||t.includes("what is next")||t==="next"){
+   const s=document.getElementById("nextSubject").textContent,tm=document.getElementById("nextTime").textContent;
+   say(s==="Nothing scheduled"?"Nothing is scheduled next.":`Next is ${s} at ${tm}.`);return;
+ }
+ if(t.includes("spotify")||t.includes("music")){openSpotify();return}
+
+ if(t.includes("remove")||t.includes("delete")||t.includes("cancel")){
+   const subject=subjectFrom(t,["remove","delete","cancel"]);
+   const before=timetable.length;
+   timetable=timetable.filter(x=>!(x.day===day&&(!subject||x.subject.toLowerCase()===subject.toLowerCase())));
+   save();render();say(before===timetable.length?"I couldn't find that class.":"Done. Timetable updated.");return;
+ }
+
+ const tm=t.match(/(?:at|to|for)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
+ if(tm&&(t.includes("add")||t.includes("schedule")||t.includes("put")||t.includes("set")||t.includes("change")||t.includes("move"))){
+   const time=parseTime(tm[1],tm[2],tm[3]);
+   const subject=subjectFrom(t,["add","schedule","put","set","change","move","at","to","for","on","from","the"]);
+   if(subject){
+     const existing=timetable.find(x=>x.day===day&&x.subject.toLowerCase()===subject.toLowerCase());
+     if(existing&&(t.includes("change")||t.includes("move")))existing.time=time;
+     else timetable.push({day,time,subject:title(subject)});
+     save();render();say("Done. Timetable updated.");toast(`${title(subject)} • ${dayNames[day]} • ${fmt(time)}`);return;
+   }
+ }
+ say("I didn't understand that timetable command.");
+}
+function parseTime(h,m,ap){
+ let H=+h,M=+(m||0);if(ap){ap=ap.toLowerCase();if(ap==="pm"&&H<12)H+=12;if(ap==="am"&&H===12)H=0}
+ return String(H).padStart(2,"0")+":"+String(M).padStart(2,"0");
+}
+function subjectFrom(t,stop){
+ let s=t;stop.forEach(w=>s=s.replace(new RegExp("\\b"+w+"\\b","gi")," "));
+ s=s.replace(/\d{1,2}(?::\d{2})?\s*(am|pm)?/gi," ");
+ s=s.replace(/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/gi," ");
+ s=s.replace(/\b(instead of|instead|today|tomorrow|please|my|class|subject)\b/gi," ");
+ return s.replace(/\s+/g," ").trim();
+}
+function title(s){return s.replace(/\w\S*/g,w=>w[0].toUpperCase()+w.slice(1).toLowerCase())}
+async function fullscreen(){try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen()}catch(e){}}
+document.getElementById("app").addEventListener("dblclick",fullscreen);
+
+/* =========================
+   SPOTIFY PKCE + CURRENTLY PLAYING
+========================= */
+const SKEY="smartMirrorSpotifyV1";
+let sp=JSON.parse(localStorage.getItem(SKEY)||"{}");
+
+function rand(n=64){
+ const chars="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
+ const a=new Uint8Array(n);crypto.getRandomValues(a);return [...a].map(v=>chars[v%chars.length]).join("");
+}
+function b64url(buf){
+ return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+async function sha(s){return crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))}
+async function connectSpotify(){
+ const client=document.getElementById("clientId").value.trim();
+ const redirect=document.getElementById("redirectUri").value.trim();
+ if(!client||!redirect){toast("Enter Client ID and Redirect URI");return}
+ sp.clientId=client;sp.redirect=redirect;localStorage.setItem(SKEY,JSON.stringify(sp));
+ const verifier=rand(),challenge=b64url(await sha(verifier));
+ localStorage.setItem("sp_verifier",verifier);
+ const scope="user-read-currently-playing user-read-playback-state";
+ const u=new URL("https://accounts.spotify.com/authorize");
+ u.search=new URLSearchParams({client_id:client,response_type:"code",redirect_uri:redirect,code_challenge_method:"S256",code_challenge:challenge,scope}).toString();
+ location.href=u.toString();
+}
+async function callback(){
+ const code=new URLSearchParams(location.search).get("code");if(!code)return;
+ const verifier=localStorage.getItem("sp_verifier");if(!verifier||!sp.clientId||!sp.redirect)return;
+ const body=new URLSearchParams({client_id:sp.clientId,grant_type:"authorization_code",code,redirect_uri:sp.redirect,code_verifier:verifier});
+ const r=await fetch("https://accounts.spotify.com/api/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body});
+ const d=await r.json();
+ if(d.access_token){
+   sp.access=d.access_token;sp.refresh=d.refresh_token||sp.refresh;sp.expires=Date.now()+d.expires_in*1000;
+   localStorage.setItem(SKEY,JSON.stringify(sp));history.replaceState({},document.title,location.pathname);
+   closeSpotify();toast("Spotify connected");poll();
+ }else toast("Spotify login failed");
+}
+async function refresh(){
+ if(!sp.refresh)return false;
+ const body=new URLSearchParams({grant_type:"refresh_token",refresh_token:sp.refresh,client_id:sp.clientId});
+ const r=await fetch("https://accounts.spotify.com/api/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body});
+ const d=await r.json();if(!d.access_token)return false;
+ sp.access=d.access_token;sp.expires=Date.now()+d.expires_in*1000;sp.refresh=d.refresh_token||sp.refresh;
+ localStorage.setItem(SKEY,JSON.stringify(sp));return true;
+}
+async function api(url){
+ if(!sp.access)return null;
+ if(Date.now()>sp.expires-60000)if(!(await refresh()))return null;
+ let r=await fetch(url,{headers:{Authorization:"Bearer "+sp.access}});
+ if(r.status===401&&await refresh())r=await fetch(url,{headers:{Authorization:"Bearer "+sp.access}});
+ if(r.status===204)return null;
+ return r.ok?r.json():null;
+}
+async function poll(){
+ if(!sp.access){document.getElementById("spotifyStatus").textContent="SPOTIFY NOT CONNECTED";return}
+ const d=await api("https://api.spotify.com/v1/me/player/currently-playing");
+ if(!d||!d.item){
+   document.getElementById("spotifyStatus").textContent="SPOTIFY CONNECTED";
+   return;
+ }
+ const item=d.item,art=item.album?.images?.[0]?.url;
+ document.getElementById("spotifyStatus").textContent=d.is_playing?"NOW PLAYING":"PAUSED";
+ document.getElementById("track").textContent=item.name;
+ document.getElementById("artist").textContent=(item.artists||[]).map(a=>a.name).join(" • ");
+ if(art)document.getElementById("albumArt").src=art;
+ document.getElementById("music").classList.add("visible");
+}
+function openSpotify(){document.getElementById("spotifyPanel").classList.add("show")}
+function closeSpotify(){document.getElementById("spotifyPanel").classList.remove("show")}
+document.getElementById("connectBtn").onclick=connectSpotify;
+document.getElementById("closeBtn").onclick=closeSpotify;
+document.getElementById("spotifyStatus").ondblclick=openSpotify;
+callback();if(sp.access)poll();setInterval(poll,10000);
+</script>
+</body>
+</html>
